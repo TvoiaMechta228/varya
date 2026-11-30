@@ -20,6 +20,25 @@ import yandex_tools as yandex
 
 
 @pytest.mark.parametrize(
+    "text,service,query",
+    [
+        ("можешь найти мне Кино в Яндекс Музыке", "music", "Кино"),
+        ("можешь ли ты поискать в Яндекс Музыке Кино?", "music", "Кино?"),
+        ("найди мне рецепт сырников в Яндексе", "search", "рецепт сырников"),
+        ("поищи C++ & Qt? через Яндекс", "search", "C++ & Qt?"),
+    ],
+)
+def test_natural_search_word_order(text, service, query):
+    intent = yandex.parse(text)
+    assert intent and (intent.service, intent.query) == (service, query)
+
+
+def test_search_normalization_does_not_rewrite_query():
+    intent = yandex.parse("можешь найти мне в Яндекс Музыке найти мне и открой блокнот")
+    assert intent.query == "найти мне и открой блокнот"
+
+
+@pytest.mark.parametrize(
     "text,operation",
     [
         ("открой в яндексе яндекс музыку", "open"),

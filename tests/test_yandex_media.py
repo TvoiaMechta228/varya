@@ -38,6 +38,40 @@ def test_pause_verifies_player_state():
     assert media.operate(page, "pause")["ok"]
 
 
+def test_pause_twice_does_not_resume():
+    page = Page(media.Snapshot(("Воспроизведение",)))
+    assert media.operate(page, "pause")["ok"]
+    assert page.clicked == []
+
+
+def test_wave_card_cannot_override_paused_main_player():
+    page = Page(
+        media.Snapshot(("Воспроизведение", "Пауза моей волны")),
+        media.Snapshot(("Пауза", "Пауза моей волны")),
+    )
+    assert media.operate(page, "resume")["ok"]
+    assert page.clicked == ["Воспроизведение"]
+
+
+def test_pause_prefers_main_player_over_wave():
+    page = Page(
+        media.Snapshot(("Пауза", "Пауза моей волны")),
+        media.Snapshot(("Воспроизведение", "Пауза моей волны")),
+    )
+    assert media.operate(page, "pause")["ok"]
+    assert page.clicked == ["Пауза"]
+
+
+@pytest.mark.parametrize("action", ["pause", "resume", "status"])
+def test_conflicting_controls_never_claim_playing(action):
+    page = Page(media.Snapshot(("Воспроизведение", "Пауза")))
+    answer = media.operate(page, action)
+    assert not page.clicked
+    assert "уже воспроизводит" not in answer["text"]
+    if action != "status":
+        assert not answer["ok"]
+
+
 def test_already_playing_is_not_toggled_off():
     page = Page(media.Snapshot(("Пауза",)))
     assert media.operate(page, "resume")["ok"]

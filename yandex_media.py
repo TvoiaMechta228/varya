@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 
 ACTIONS = {"resume", "wave", "pause", "next", "previous", "status"}
 PLAY = {"воспроизведение", "воспроизвести", "продолжить воспроизведение", "play"}
-PAUSE = {"пауза", "приостановить", "пауза моей волны", "pause"}
+PAUSE = {"пауза", "приостановить", "pause"}
+WAVE_PAUSE = {"пауза моей волны"}
 WAVE = {
     "воспроизведение моей волны",
     "воспроизвести мою волну",
@@ -61,7 +62,18 @@ class Snapshot:
 
     @property
     def playing(self) -> bool:
-        return any(key(name) in PAUSE for name in self.names)
+        return self.playback_state is True
+
+    @property
+    def playback_state(self) -> bool | None:
+        """Предпочесть основной плеер; противоречивые подписи не считать состоянием."""
+        for playing, paused in ((PAUSE, PLAY), (WAVE_PAUSE, WAVE)):
+            matches = [
+                key(name) for name in self.names if key(name) in playing | paused
+            ]
+            if matches:
+                return (matches[0] in playing) if len(matches) == 1 else None
+        return None
 
 
 def operate(page, action: str) -> dict:
@@ -87,15 +99,29 @@ def operate(page, action: str) -> dict:
     if action == "status":
         state = (
             "Воспроизведение включено"
-            if before.playing
-            else "Воспроизведение не подтверждено"
+            if before.playback_state is True
+            else "Пауза"
+            if before.playback_state is False
+            else "Состояние воспроизведения не определено"
         )
         return {"ok": True, "text": state + " в Яндекс Музыке. " + before.title[:180]}
     if action == "resume" and before.playing:
         return {"ok": True, "text": "Яндекс Музыка уже воспроизводит музыку."}
+    if action == "pause" and before.playback_state is False:
+        return {"ok": True, "text": "Яндекс Музыка уже на паузе."}
+    if (
+        action in {"pause", "resume"}
+        and sum(key(name) in PLAY | PAUSE for name in before.names) > 1
+    ):
+        return {
+            "ok": False,
+            "text": "Вижу несколько кнопок воспроизведения. Не могу однозначно определить основной плеер Яндекс Музыки.",
+        }
     choices = [name for name in before.names if key(name) in BUTTONS[action]]
     if action == "resume" and not choices:
         choices = [name for name in before.names if key(name) in WAVE]
+    if action == "pause" and not choices:
+        choices = [name for name in before.names if key(name) in WAVE_PAUSE]
     if len(choices) != 1:
         return {
             "ok": False,
@@ -108,9 +134,7 @@ def operate(page, action: str) -> dict:
     deadline = monotonic() + 3
     while monotonic() < deadline:
         after = page.snapshot()
-        if after.playing == expected and (
-            expected or any(key(name) in PLAY | WAVE for name in after.names)
-        ):
+        if after.playback_state is expected:
             return {
                 "ok": True,
                 "text": "Яндекс Музыка на паузе."

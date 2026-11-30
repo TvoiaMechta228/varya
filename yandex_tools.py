@@ -57,7 +57,14 @@ def parse(raw: str, session=None) -> Intent | None:
     """Разобрать просьбу целиком, не исполняя команды внутри поискового текста."""
     text = raw.strip()
     text = re.sub(r"^пожалуйста[, ]+|[, ]+пожалуйста$", "", text, flags=re.I)
-    text = re.sub(r"^(?:можешь|можно попросить тебя)\s+", "", text, flags=re.I)
+    text = re.sub(
+        r"^(?:можешь(?: ли ты)?|можно попросить тебя)\s+", "", text, flags=re.I
+    )
+    # Меняется только глагол просьбы, поисковый текст остаётся нетронутым.
+    verbs = {"найти": "найди", "поискать": "поищи", "поищи": "поищи", "найди": "найди"}
+    match = re.match(r"^(найти|поискать|найди|поищи)(?:\s+мне)?\s+", text, re.I)
+    if match:
+        text = verbs[match[1].lower()] + " " + text[match.end() :]
     text = re.sub(
         r"^((?:открой|запусти|включи|покажи)) (?:мне|нам) ", r"\1 ", text, flags=re.I
     )
@@ -113,6 +120,10 @@ def parse(raw: str, session=None) -> Intent | None:
                 return Intent(name, "search", match[1])
     if match := re.fullmatch(
         r"(?:найди|поищи) (?:в яндексе|через яндекс) (.+)", text, re.I
+    ):
+        return Intent("search", "search", match[1])
+    if match := re.fullmatch(
+        r"(?:найди|поищи) (.+) (?:в яндексе|через яндекс)", text, re.I
     ):
         return Intent("search", "search", match[1])
     if match := re.fullmatch(
