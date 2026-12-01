@@ -73,6 +73,8 @@ def apply_window(session: Dialogue, verb: str, target: tuple[int, int, str]) -> 
 
 def execute(session: Dialogue, command: str, raw: str) -> Result | None:
     """Выполнить одну распознанную просьбу и вернуть результат после действия."""
+    if command in {"отмена", "отмени", "передумал", "передумала"}:
+        return Result("Сейчас нет ожидающего подтверждения. Для остановки текущей задачи нажми «Остановить».")
     if re.match(r"^не (?:надо|нужно|открывай|запускай|закрывай|выключай|ставь|записывай|делай|нажимай|сохраняй|ищи|отменяй)\b", command):
         return Result("Хорошо, ничего не выполняю.")
     if match := re.fullmatch(r"как (?:мне )?(?:открыть|запустить) (.+)", command):

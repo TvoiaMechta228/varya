@@ -1,6 +1,7 @@
 """Проверяемые пользовательские настройки с атомарным сохранением."""
 
 import json
+from copy import deepcopy
 import os
 from pathlib import Path
 import threading
@@ -8,8 +9,13 @@ import threading
 DATA_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Varya"
 SETTINGS_FILE = DATA_DIR / "settings.json"
 DEFAULTS = {
-    "voice": "neural", "rate": 175, "volume": 85, "wake_word": False,
-    "speak_typed": False, "microphone": None, "model": "qwen2.5:7b",
+    "voice": "neural",
+    "rate": 175,
+    "volume": 85,
+    "wake_word": False,
+    "speak_typed": False,
+    "microphone": None,
+    "model": "qwen2.5:7b",
     "save_history": True,
     "scheduled_reminders": False,
     "check_updates": False,
@@ -46,6 +52,7 @@ def validate(values: dict) -> dict:
     model = values.get("model")
     if isinstance(model, str) and 0 < len(model) <= 100:
         import re
+
         if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]*", model):
             result["model"] = model
     if isinstance(values.get("sapi_voice"), str) and values["sapi_voice"]:
@@ -57,6 +64,7 @@ def validate(values: dict) -> dict:
     apps = values.get("work_apps")
     if isinstance(apps, list):
         from config import APP_WHITELIST
+
         result["work_apps"] = [name for name in APP_WHITELIST if name in apps]
     project = values.get("project")
     if isinstance(project, str) and project and Path(project).is_absolute():
@@ -81,7 +89,7 @@ def load() -> None:
 def snapshot() -> dict:
     """Вернуть независимую копию настроек для рабочего потока."""
     with _lock:
-        return dict(_current)
+        return deepcopy(_current)
 
 
 def save(values: dict) -> None:

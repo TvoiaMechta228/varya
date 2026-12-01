@@ -165,6 +165,8 @@ def reply(text: str, *, context: tuple[str, str] = ("", "")) -> None:
             speech.streaming_reply.reset(stream_token)
         if streamer is not None:
             streamer.finish(abort=failure or speech.is_cancelled())
+        if failure or speech.is_cancelled():
+            speech.publish("discard_draft", "Ответ прерван" if speech.is_cancelled() else "Ответ не завершён")
         speech.publish("end_draft", "")
     if answer and not speech.is_cancelled():
         if streamer is not None and streamer.success:

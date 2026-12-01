@@ -44,7 +44,7 @@ def release_idle() -> None:
             close()
 
 
-def ensure_server() -> str:
+def ensure_server(cancel: threading.Event | None = None) -> str:
     """Поднять сервер на свободном loopback-порту с одноразовым API-ключом."""
     global _process, _port
     with _lock:
@@ -80,7 +80,7 @@ def ensure_server() -> str:
     url = f"http://127.0.0.1:{_port}"
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
-        if speech.is_cancelled():
+        if speech.is_cancelled() or (cancel is not None and cancel.is_set()):
             raise InterruptedError
         if _process is None or _process.poll() is not None:
             raise OSError("Не удалось запустить локальную модель")
@@ -103,9 +103,12 @@ async def _complete(
     global _active, _last_used
     with _lock:
         _active += 1
+    startup_cancel = threading.Event()
+    loading = None
     try:
         speech.publish("state", "Обдумываю просьбу локально…")
-        url = await asyncio.to_thread(ensure_server)
+        loading = asyncio.create_task(asyncio.to_thread(ensure_server, startup_cancel))
+        url = await asyncio.shield(loading)
         if len(messages) > 2:
             budget = 6500 - len(messages[0]["content"]) - len(messages[-1]["content"])
             middle = []
@@ -156,6 +159,12 @@ async def _complete(
                 if not answer:
                     raise ValueError("Модель вернула пустой ответ")
                 return answer
+    except (Exception, asyncio.CancelledError):
+        startup_cancel.set()
+        if loading is not None:
+            await asyncio.gather(loading, return_exceptions=True)
+        await asyncio.to_thread(close)
+        raise
     finally:
         with _lock:
             _active -= 1

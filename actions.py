@@ -53,7 +53,12 @@ def _open_url(url: str) -> None:
 
         url = browser_tools.valid_url(url)
         host = (urlsplit(url).hostname or "").lower()
-        if host in {"ya.ru", "yandex.ru", "kinopoisk.ru", "www.kinopoisk.ru"} or host.endswith((".ya.ru", ".yandex.ru")):
+        if host in {
+            "ya.ru",
+            "yandex.ru",
+            "kinopoisk.ru",
+            "www.kinopoisk.ru",
+        } or host.endswith((".ya.ru", ".yandex.ru")):
             browser = yandex_executable()
             if browser is not None:
                 subprocess.Popen(
@@ -98,7 +103,13 @@ def open_app(name: str) -> bool:
         _open_url(config.BROWSER_URL)
     else:
         _require_windows()
-        subprocess.Popen(command, shell=False)
+        # Пользовательские приложения должны переживать закрытие NativeJob Вари.
+        options = (
+            {"creationflags": subprocess.CREATE_BREAKAWAY_FROM_JOB}
+            if os.environ.get("VARYA_NATIVE") == "1"
+            else {}
+        )
+        subprocess.Popen(command, shell=False, **options)
     return True
 
 

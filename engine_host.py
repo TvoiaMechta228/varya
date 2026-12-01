@@ -9,7 +9,11 @@ import threading
 import time
 
 # Короткий UIA-процесс не загружает голосовые и языковые модели.
-if __name__ == "__main__" and len(sys.argv) in {3, 4} and sys.argv[1] == "--yandex-media":
+if (
+    __name__ == "__main__"
+    and len(sys.argv) in {3, 4}
+    and sys.argv[1] == "--yandex-media"
+):
     from yandex_media import run_helper
 
     run_helper(sys.argv[2], int(sys.argv[3]) if len(sys.argv) == 4 else 0)
@@ -36,6 +40,7 @@ import main
 import missions
 import offline_speech
 import browser_tools
+from capture_gate import CaptureGate
 import settings
 import speech
 import workspace_tasks
@@ -43,6 +48,7 @@ from tray import Tray
 
 _write_lock = threading.Lock()
 _commands = Queue()
+_capture = CaptureGate(_commands)
 _cancel = threading.Event()
 _closing = threading.Event()
 _background = threading.Event()
@@ -81,6 +87,16 @@ def receive() -> None:
             if request["op"] == "close":
                 _closing.set()
             _commands.put(request)
+            if request["op"] in {
+                "typed",
+                "choice",
+                "settings",
+                "devices",
+                "preview",
+                "stop",
+                "close",
+            }:
+                _capture.interrupt()
     finally:
         _closing.set()
         _cancel.set()
@@ -189,7 +205,14 @@ def run() -> None:
     tray = Tray(TrayEvents())
     threading.Thread(target=receive, daemon=True, name="NativeInput").start()
     threading.Thread(target=clock, daemon=True, name="NativeClock").start()
-    emit("ready", {"version": config.ASSISTANT_VERSION, "offline": True, "data": str(settings.DATA_DIR)})
+    emit(
+        "ready",
+        {
+            "version": config.ASSISTANT_VERSION,
+            "offline": True,
+            "data": str(settings.DATA_DIR),
+        },
+    )
     snapshot()
     last_tick = 0.0
     try:
@@ -267,7 +290,7 @@ def run() -> None:
                 elif op in {"typed", "voice", "choice"}:
                     text = request.get("text", "")
                     if op == "voice":
-                        text = speech.listen()
+                        text = _capture.listen(speech.listen)
                     if not text:
                         continue
                     if not isinstance(text, str) or len(text) > 2000:

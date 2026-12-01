@@ -115,7 +115,7 @@ def main() -> None:
             server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
-                assert wait("ready", 30)[-1]["value"]["version"] == "2.2.1"
+                assert wait("ready", 30)[-1]["value"]["version"] == "2.3.0"
                 doc = data / "отчёт.docx"
                 answer = command(f"Запиши в документ {doc} что встреча завтра")
                 assert not doc.exists() and any(
@@ -203,6 +203,36 @@ def main() -> None:
                         if item["kind"] == "assistant"
                     )
                 if args.voice:
+                    # Отдельная проверка отмены настоящей модели в упакованном движке.
+                    if args.model:
+                        import psutil
+
+                        send(
+                            {
+                                "op": "typed",
+                                "text": "Почему меняются времена года? Объясни подробно.",
+                            }
+                        )
+                        deadline = time.monotonic() + 15
+                        while time.monotonic() < deadline:
+                            event = events.get(
+                                timeout=max(0.1, deadline - time.monotonic())
+                            )
+                            if event["kind"] == "state" and "Обдумываю" in str(
+                                event["value"]
+                            ):
+                                break
+                        else:
+                            raise AssertionError("Модель не начала обработку")
+                        send({"op": "stop"})
+                        wait("idle", 12)
+                        assert not any(
+                            child.name().casefold() == "llama-server.exe"
+                            for child in psutil.Process(process.pid).children(
+                                recursive=True
+                            )
+                        )
+                        print("MODEL CANCEL RELEASE PASSED", flush=True)
                     send({"op": "preview"})
                     answer = wait("idle", 45)
                     assert not any(item["kind"] == "notice" for item in answer)

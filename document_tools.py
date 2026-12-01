@@ -5,15 +5,38 @@ from pathlib import Path
 import re
 import shutil
 import uuid
+from collections.abc import Iterable
 
 import settings
+import speech
+
+TEXT_LIMIT = 16000
+
+
+def collect_text(parts: Iterable[str]) -> str:
+    """Собирать текст до лимита, не обходя оставшиеся страницы и листы."""
+    result = []
+    remaining = TEXT_LIMIT
+    for part in parts:
+        if speech.is_cancelled():
+            raise InterruptedError("Чтение документа остановлено")
+        if result:
+            result.append("\n")
+            remaining -= 1
+        result.append(part[:remaining])
+        remaining -= min(len(part), remaining)
+        if remaining <= 0:
+            break
+    return "".join(result)
 
 
 def file_path(value: str, *, existing: bool = True) -> Path:
     """Разрешить явный путь с проверкой существования и размера файла."""
     path = Path(os.path.expandvars(value.strip().strip('"«»'))).expanduser()
     if not path.is_absolute():
-        path = Path.home() / "Documents" / path
+        from desktop import documents
+
+        path = documents() / path
     path = path.resolve(strict=existing)
     if existing and (not path.is_file() or path.stat().st_size > 50 * 1024 * 1024):
         raise ValueError("Нужен файл размером до 50 МиБ")
@@ -35,55 +58,59 @@ def read(value: str) -> str:
     ext = path.suffix.casefold()
     if ext in {".txt", ".md", ".csv", ".json", ".py", ".html", ".log"}:
         try:
-            return path.read_text(encoding="utf-8-sig")[:16000]
+            with path.open(encoding="utf-8-sig") as stream:
+                return stream.read(TEXT_LIMIT)
         except UnicodeDecodeError:
-            return path.read_text(encoding="cp1251")[:16000]
+            with path.open(encoding="cp1251") as stream:
+                return stream.read(TEXT_LIMIT)
     if ext == ".docx":
         from docx import Document
 
         doc = Document(path)
-        rows = [p.text for p in doc.paragraphs]
-        rows += [
-            " | ".join(cell.text for cell in row.cells)
-            for table in doc.tables
-            for row in table.rows
-        ]
-        return "\n".join(rows)[:16000]
+
+        def paragraphs():
+            yield from (p.text for p in doc.paragraphs)
+            for table in doc.tables:
+                for row in table.rows:
+                    yield " | ".join(cell.text for cell in row.cells)
+
+        return collect_text(paragraphs())
     if ext in {".xlsx", ".xlsm"}:
         from openpyxl import load_workbook
 
         book = load_workbook(path, read_only=True, data_only=False)
         try:
-            lines = []
-            for sheet in book:
-                lines.append("Лист «" + sheet.title + "»")
-                for row in sheet.iter_rows(
-                    max_row=min(sheet.max_row, 200), max_col=min(sheet.max_column, 30)
-                ):
-                    lines.append(
-                        " | ".join(
+
+            def rows():
+                for sheet in book:
+                    yield "Лист «" + sheet.title + "»"
+                    for row in sheet.iter_rows(
+                        max_row=min(sheet.max_row or 200, 200),
+                        max_col=min(sheet.max_column or 30, 30),
+                    ):
+                        yield " | ".join(
                             f"{cell.coordinate}={cell.value}"
                             for cell in row
                             if cell.value is not None
                         )
-                    )
-            return "\n".join(lines)[:16000]
+
+            return collect_text(rows())
         finally:
             book.close()
     if ext == ".pptx":
         from pptx import Presentation
 
-        return "\n".join(
+        return collect_text(
             f"Слайд {i}\n"
             + "\n".join(shape.text for shape in slide.shapes if shape.has_text_frame)
             for i, slide in enumerate(Presentation(path).slides, 1)
-        )[:16000]
+        )
     if ext == ".pdf":
         from pypdf import PdfReader
 
-        return "\n".join(
+        return collect_text(
             page.extract_text() or "" for page in PdfReader(path).pages[:30]
-        )[:16000]
+        )
     raise ValueError("Чтение поддерживает TXT, DOCX, XLSX, PPTX и текстовый PDF")
 
 

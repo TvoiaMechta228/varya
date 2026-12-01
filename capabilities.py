@@ -283,14 +283,34 @@ def confirmation(session, command: str) -> Result | None:
     return perform(session, pending.action, pending.data, dict(pending.signatures))
 
 
+def search_roots() -> list[Path]:
+    """Получить реальные пользовательские папки, включая перенаправленные в OneDrive."""
+    from win32com.shell import shell, shellcon
+
+    result = []
+    for folder in (
+        shellcon.CSIDL_DESKTOPDIRECTORY,
+        shellcon.CSIDL_PERSONAL,
+        shellcon.CSIDL_MYPICTURES,
+        shellcon.CSIDL_MYMUSIC,
+        shellcon.CSIDL_MYVIDEO,
+    ):
+        try:
+            result.append(Path(shell.SHGetFolderPath(0, folder, 0, 0)))
+        except OSError:
+            continue
+    try:
+        result.append(Path(shell.SHGetKnownFolderPath(shell.FOLDERID_Downloads)))
+    except OSError:
+        pass
+    return list(dict.fromkeys(result))
+
+
 def search_files(session, query: str) -> Result:
     """Искать по пользовательским каталогам с пределом обхода и поддержкой остановки."""
     if not query.strip() or len(query) > 120:
         raise ValueError("Назови часть имени файла")
-    roots = [
-        Path.home() / name
-        for name in ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos")
-    ]
+    roots = search_roots()
     project = settings.snapshot().get("project")
     if project:
         roots.insert(0, Path(project))

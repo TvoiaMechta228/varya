@@ -170,6 +170,13 @@ public sealed partial class MainPage : Page
                 break;
             case "end_draft":
                 break;
+            case "discard_draft":
+                if (draft != null)
+                {
+                    draft.Text += "\n[" + (value.GetString() ?? "Ответ прерван") + "]";
+                    draft = null;
+                }
+                break;
             case "state":
             case "mission":
                 Status.Text = value.GetString() ?? "";
@@ -181,6 +188,7 @@ public sealed partial class MainPage : Page
                 ShowNotice(value.GetString() ?? "");
                 break;
             case "idle":
+                Partial.Text = "";
                 listening = value.GetProperty("listening").GetBoolean();
                 SetBusy(false);
                 MicButton.Content = listening ? "Выключить микрофон" : "Включить микрофон";
