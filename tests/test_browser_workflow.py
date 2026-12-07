@@ -14,6 +14,15 @@ from dialogue import Dialogue
 
 
 def test_browser_fields_confirmation_and_navigation(monkeypatch):
+    # Проверки DOM не открывают окна поверх рабочего стола пользователя.
+    # Настоящий видимый Chromium отдельно проверяется в test_yandex_uia.py.
+    from playwright.async_api import BrowserType
+    original_launch = BrowserType.launch_persistent_context
+
+    async def launch(self, *args, **kwargs):
+        return await original_launch(self, *args, **{**kwargs, "headless": True, "executable_path": self.executable_path})
+
+    monkeypatch.setattr(BrowserType, "launch_persistent_context", launch)
     browsers = Path(__file__).resolve().parents[1] / "tools" / "browser"
     if not list(browsers.glob("chromium-*")):
         pytest.skip("Для сквозной проверки нужен подготовленный Chromium")
@@ -80,9 +89,11 @@ def test_browser_fields_confirmation_and_navigation(monkeypatch):
         timer.join()
         assert time.monotonic() - start < 4
         cancel.clear()
+        original_owner = browser_tools._context
         assert "Varya test" in browser_tools.open_url(
             f"http://127.0.0.1:{server.server_port}/"
         )
+        assert browser_tools._context is original_owner
         count = len(browser_tools.tabs().splitlines())
         browser_tools.open_url(f"http://127.0.0.1:{server.server_port}/")
         assert len(browser_tools.tabs().splitlines()) == count

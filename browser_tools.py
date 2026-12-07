@@ -96,6 +96,23 @@ def _start() -> asyncio.AbstractEventLoop:
         return _loop
 
 
+async def _discard_active_page() -> None:
+    """Остановить переход, сохранив окно Chromium при закрытии последней вкладки."""
+    global _page
+    page, _page = _page, None
+    if page is None:
+        return
+    if _context is not None and len(_context.pages) <= 1:
+        try:
+            await asyncio.wait_for(_context.new_page(), timeout=1.5)
+        except Exception:
+            pass
+    try:
+        await asyncio.wait_for(page.close(), timeout=2)
+    except Exception:
+        pass
+
+
 async def _execute(operation: Callable[[], Coroutine], force: bool) -> Any:
     global _page
     async with _serial:
@@ -108,24 +125,14 @@ async def _execute(operation: Callable[[], Coroutine], force: bool) -> Any:
                 else await asyncio.wait_for(operation(), OPERATION_TIMEOUT)
             )
         except TimeoutError as error:
-            if _page is not None:
-                try:
-                    await asyncio.wait_for(_page.close(), timeout=2)
-                except Exception:
-                    pass
-                _page = None
+            await _discard_active_page()
             raise OSError(
                 "Сайт не ответил вовремя. Повтори просьбу или открой Яндекс в обычном браузере."
             ) from error
         except asyncio.CancelledError:
             # Закрытие активной вкладки останавливает навигацию в самом Chromium.
             # Остальные вкладки и профиль сохраняются.
-            if _page is not None:
-                try:
-                    await asyncio.wait_for(_page.close(), timeout=2)
-                except Exception:
-                    pass
-                _page = None
+            await _discard_active_page()
             raise
 
 

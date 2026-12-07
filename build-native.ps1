@@ -14,6 +14,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Проверки обновлений не прошли' }
     & dotnet run --project native/Varya.UpdateChecks -c Release -- --jobs
     if ($LASTEXITCODE -ne 0) { throw 'Проверка жизненного цикла процессов не прошла' }
+    & dotnet run --project native/Varya.UpdateChecks -c Release -- --engine
+    if ($LASTEXITCODE -ne 0) { throw 'Проверки протокола и журнала не прошли' }
     foreach ($targetPath in @($outputRoot, $installerRoot)) {
         if ((Split-Path ([IO.Path]::GetFullPath($targetPath))) -ne $distRoot) { throw 'Недопустимый путь сборки' }
         $inUse = Get-CimInstance Win32_Process | Where-Object {
@@ -36,7 +38,7 @@ try {
     Copy-Item -Path models/ru_RU-irina-medium.onnx,models/ru_RU-irina-medium.onnx.json,models/qwen2.5-1.5b-instruct-q4_k_m.gguf,models/VOICE_MODEL_CARD -Destination "$outputRoot\models"
     Copy-Item -Path tools/llama/*.exe,tools/llama/*.dll -Destination "$outputRoot\tools\llama"
     Get-ChildItem tools/browser -Directory | Where-Object { $_.Name -ne '.links' } | Copy-Item -Destination "$outputRoot\tools\browser" -Recurse
-    Copy-Item README.md,THIRD_PARTY.md -Destination $outputRoot
+    Copy-Item README.md,THIRD_PARTY.md,DEMO.md -Destination $outputRoot
     if ($Installer) {
         & $pythonExe build_installer.py --source $outputRoot --output $installerRoot
         if ($LASTEXITCODE -ne 0) { throw 'Ошибка сборки MSI' }

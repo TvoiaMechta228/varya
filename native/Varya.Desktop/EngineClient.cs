@@ -47,21 +47,15 @@ public sealed class EngineClient : IDisposable
     {
         try
         {
-            while (await owner.StandardOutput.ReadLineAsync() is { } line)
+            while (await owner.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
             {
-                if (line.Length > 200000) continue;
-                try
-                {
-                    using var document = JsonDocument.Parse(line);
-                    var root = document.RootElement;
-                    var kind = root.GetProperty("kind").GetString() ?? "";
-                    var value = root.GetProperty("value").Clone();
-                    if (kind == "ready" && value.TryGetProperty("data", out var path)) DataPath = path.GetString() ?? DataPath;
-                    Received?.Invoke(kind, value);
-                }
-                catch (JsonException) { }
+                if (!EngineMessage.TryParse(line, out var kind, out var value)) continue;
+                if (kind == "ready" && value.ValueKind == JsonValueKind.Object
+                    && value.TryGetProperty("data", out var path) && path.ValueKind == JsonValueKind.String)
+                    DataPath = path.GetString() ?? DataPath;
+                Received?.Invoke(kind, value);
             }
-            await owner.WaitForExitAsync();
+            await owner.WaitForExitAsync().ConfigureAwait(false);
             if (!disposed) Received?.Invoke("fatal", JsonSerializer.SerializeToElement("Движок остановился. Его можно перезапустить в настройках."));
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or ObjectDisposedException)
@@ -76,9 +70,8 @@ public sealed class EngineClient : IDisposable
         {
             Directory.CreateDirectory(Path.Combine(DataPath, "logs"));
             var path = Path.Combine(DataPath, "logs", "native-engine.log");
-            if (File.Exists(path) && new FileInfo(path).Length > 1000000) File.Move(path, path + ".old", true);
-            await using var log = new StreamWriter(path, true, Encoding.UTF8) { AutoFlush = true };
-            while (await owner.StandardError.ReadLineAsync() is { } line) await log.WriteLineAsync(line);
+            using var log = new EngineLog(path);
+            while (await owner.StandardError.ReadLineAsync().ConfigureAwait(false) is { } line) log.WriteLine(line);
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { }
     }

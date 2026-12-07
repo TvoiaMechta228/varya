@@ -8,5 +8,7 @@
   <ItemGroup>
     <Compile Include="../Varya.Desktop/UpdateService.cs" Link="UpdateService.cs"/>
     <Compile Include="../Varya.Desktop/NativeJob.cs" Link="NativeJob.cs"/>
+    <Compile Include="../Varya.Desktop/EngineMessage.cs" Link="EngineMessage.cs"/>
+    <Compile Include="../Varya.Desktop/EngineLog.cs" Link="EngineLog.cs"/>
   </ItemGroup>
 </Project>

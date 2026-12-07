@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 ASSISTANT_NAME = "Варя"
-ASSISTANT_VERSION = "2.3.0"
+ASSISTANT_VERSION = "2.3.1"
 LANGUAGE = "ru-RU"
 LISTEN_TIMEOUT = 5.0
 PHRASE_TIME_LIMIT = 8.0

@@ -3,6 +3,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Varya_Desktop;
 
+if (args.Length == 1 && args[0] == "--engine")
+{
+    EngineChecks.Run();
+    return;
+}
+
 if (args.Length == 1 && args[0] == "--jobs")
 {
     JobChecks.Run();

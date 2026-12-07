@@ -23,6 +23,7 @@ public sealed partial class MainPage : Page
     private UpdateManifest? update;
     private CancellationTokenSource? updateCancel;
     private bool checkedUpdates;
+    private CancellationTokenSource? startupCancel;
 
     public MainPage()
     {
@@ -44,7 +45,11 @@ public sealed partial class MainPage : Page
 
     private void StartEngine()
     {
+        startupCancel?.Cancel();
+        startupCancel?.Dispose();
+        startupCancel = new CancellationTokenSource();
         ready = false;
+        engineMemory = 0;
         SetBusy(true);
         try
         {
@@ -55,6 +60,7 @@ public sealed partial class MainPage : Page
                 if (engine == owner) Receive(kind, value);
             });
             engine.Start();
+            _ = WatchStartup(owner, startupCancel.Token);
         }
         catch (Exception error)
         {
@@ -63,8 +69,25 @@ public sealed partial class MainPage : Page
         }
     }
 
+    private async Task WatchStartup(EngineClient owner, CancellationToken cancel)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(45), cancel);
+            if (engine != owner || ready) return;
+            engine = null;
+            listening = false;
+            SetBusy(false);
+            Status.Text = "Движок не ответил при запуске";
+            ShowNotice("Запуск занял больше 45 секунд. Проверь папку приложения и перезапусти движок в настройках.", true);
+            await Task.Run(owner.Dispose);
+        }
+        catch (OperationCanceledException) { }
+    }
+
     public void Shutdown()
     {
+        startupCancel?.Cancel();
         updateCancel?.Cancel();
         resourceTimer.Stop();
         engine?.Dispose();
@@ -144,6 +167,7 @@ public sealed partial class MainPage : Page
                 engineMemory = value.GetInt64();
                 break;
             case "ready":
+                startupCancel?.Cancel();
                 ready = true;
                 SetBusy(false);
                 Status.Text = "Готова · микрофон выключен";
@@ -311,6 +335,10 @@ public sealed partial class MainPage : Page
                 App.Main?.Close();
                 break;
             case "fatal":
+                startupCancel?.Cancel();
+                var failed = engine;
+                engine = null;
+                _ = Task.Run(() => failed?.Dispose());
                 ready = false;
                 listening = false;
                 SetBusy(false);
